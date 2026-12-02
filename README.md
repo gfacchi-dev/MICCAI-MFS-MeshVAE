@@ -2,6 +2,8 @@
 
 **Marfan facial screening from 3D meshes — a conditional mesh-VAE encoder and linear screener.**
 
+[![Project Page](https://img.shields.io/badge/Project-Page-1d4ed8.svg)](https://gfacchi-dev.github.io/MICCAI-MFS-MeshVAE/)
+[![Paper](https://img.shields.io/badge/Paper-OpenReview-8c1b13.svg)](https://openreview.net/forum?id=GYOxXA0RzK)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Managed with uv](https://img.shields.io/badge/deps-uv-purple.svg)](https://docs.astral.sh/uv/)
@@ -147,7 +149,15 @@ pyproject.toml, uv.lock   uv project definition and pinned dependencies
 
 If you use this code or model, please cite:
 
-[TBD]
+```bibtex
+@inproceedings{facchi2026meshvae,
+  title     = {Learning the {Marfan} Face: A Conditional Mesh {VAE} for Explainable Screening and Synthetic Generation},
+  author    = {Facchi, Giuseppe Maurizio and Lanzarotti, Raffaella and Grossi, Giuliano and Pini, Alessandro and Dolci, Claudia},
+  booktitle = {Workshop on Shape in Medical Imaging (ShapeMI) at MICCAI 2026},
+  year      = {2026},
+  url       = {https://openreview.net/forum?id=GYOxXA0RzK}
+}
+```
 
 ## License
 

@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Learning 3D Facial Morphology — Conditional Mesh VAE for Explainable Screening &amp; Synthetic Generation</title>
+  <meta name="description" content="Learning 3D Facial Morphology: a conditional mesh variational autoencoder (cVAE) framework unifying 3D facial screening for Marfan syndrome, decoder-based anatomical counterfactual explanations, and synthetic facial mesh generation (ShapeMI @ MICCAI 2026)." />
+  <meta property="og:title" content="Learning 3D Facial Morphology — Conditional Mesh VAE (ShapeMI @ MICCAI 2026)" />
+  <meta property="og:description" content="Explainable generative AI on 3D facial surfaces for rare-disease phenotyping, anatomical counterfactuals, and synthetic 3D face generation." />
+  <meta property="og:image" content="assets/cVAE_pipeline.png" />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --ink: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --blue-mid: #3b82f6;
+      --coral: #dc2626;
+      --coral-soft: #fef2f2;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --radius: 14px;
+      --radius-sm: 9px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      --max-w: 1060px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--blue), var(--coral));
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--ink-secondary); }
+    .nav-links a:hover { color: var(--blue); text-decoration: none; }
+
+    /* Hero */
+    .hero {
+      background:
+        radial-gradient(circle at 12% 18%, rgba(29, 78, 216, 0.08), transparent 40%),
+        radial-gradient(circle at 88% 15%, rgba(220, 38, 38, 0.06), transparent 38%),
+        linear-gradient(180deg, #ffffff 0%, var(--bg) 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 3.75rem 1.5rem 3.25rem;
+    }
+    .hero-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      text-align: center;
+    }
+    .badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.78rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      border: 1px solid transparent;
+    }
+    .badge-blue {
+      background: var(--blue-soft);
+      color: var(--blue);
+      border-color: #bfdbfe;
+    }
+    .badge-neutral {
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-color: var(--border);
+    }
+    .eyebrow {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--blue);
+      margin: 0 0 0.6rem;
+    }
+    h1 {
+      margin: 0 auto 1.15rem;
+      max-width: 880px;
+      font-size: clamp(1.9rem, 3.8vw, 2.85rem);
+      line-height: 1.16;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .hero-subtitle {
+      margin: 0 auto 1.65rem;
+      max-width: 740px;
+      font-size: 1.08rem;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
+
+    .authors {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.35rem 1.15rem;
+      font-size: 0.98rem;
+      font-weight: 500;
+      margin-bottom: 0.65rem;
+      color: var(--ink);
+    }
+    .authors a { color: var(--ink); }
+    .authors a:hover { color: var(--blue); }
+    .authors sup { color: var(--blue); font-weight: 700; font-size: 0.72em; margin-left: 1px; }
+
+    .affiliations {
+      max-width: 820px;
+      margin: 0 auto 1.9rem;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      line-height: 1.55;
+    }
+    .affiliations span { display: inline-block; margin: 0 0.55rem; }
+    .affiliations sup { color: var(--blue); font-weight: 700; margin-right: 2px; }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.75rem;
+      margin-bottom: 2.5rem;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.7rem 1.25rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn:hover { transform: translateY(-1px); text-decoration: none; }
+    .btn-primary {
+      background: var(--ink);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+    }
+    .btn-primary:hover { background: #1e293b; color: #ffffff; }
+    .btn-blue {
+      background: var(--blue);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22);
+    }
+    .btn-blue:hover { background: #1e40af; color: #ffffff; }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-secondary:hover { background: var(--surface-alt); }
+    .btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+    /* Highlight Metrics Strip */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.9rem;
+      text-align: left;
+    }
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.05rem 1.15rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .metric-value {
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .metric-value.accent-blue { color: var(--blue); }
+    .metric-value.accent-emerald { color: var(--emerald); }
+    .metric-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-top: 0.25rem;
+    }
+    .metric-sub {
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+      margin-top: 0.2rem;
+    }
+
+    /* Main Content */
+    main {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.75rem 1.5rem 4rem;
+    }
+    section {
+      margin-bottom: 3.75rem;
+      scroll-margin-top: 76px;
+    }
+    .section-head {
+      margin-bottom: 1.35rem;
+    }
+    .section-kicker {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--blue);
+      margin-bottom: 0.3rem;
+    }
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.6rem;
+      letter-spacing: -0.02em;
+      font-weight: 750;
+      color: var(--ink);
+    }
+    .section-lead {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 0.98rem;
+      max-width: 820px;
+    }
+
+    /* Pillars */
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.35rem 1.4rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .pillar-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 0.85rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .icon-blue { background: var(--blue-soft); color: var(--blue); }
+    .icon-coral { background: var(--coral-soft); color: var(--coral); }
+    .icon-emerald { background: var(--emerald-soft); color: var(--emerald); }
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.04rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.91rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Abstract Box */
+    .abstract-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--blue);
+      border-radius: var(--radius);
+      padding: 1.5rem 1.65rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .abstract-box h3 {
+      margin: 0 0 0.6rem;
+      font-size: 0.92rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+    }
+    .abstract-box p {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--ink-secondary);
+      text-align: justify;
+    }
+
+    /* Figure Cards */
+    .figure-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      box-shadow: var(--shadow-md);
+      margin-top: 1.25rem;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius-sm);
+      cursor: zoom-in;
+      transition: opacity 0.15s ease;
+    }
+    .figure-card img:hover { opacity: 0.96; }
+    .figure-caption {
+      margin-top: 0.95rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+    .figure-caption strong { color: var(--ink); }
+    .zoom-hint {
+      display: inline-block;
+      margin-top: 0.35rem;
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      align-items: start;
+      margin-top: 1.25rem;
+    }
+    .two-col .figure-card { margin-top: 0; }
+
+    /* Tables */
+    .tables-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      margin-top: 1.25rem;
+    }
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.35rem;
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto;
+    }
+    .table-card h3 {
+      margin: 0 0 0.25rem;
+      font-size: 1.0rem;
+      font-weight: 700;
+    }
+    .table-sub {
+      margin: 0 0 0.9rem;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    th, td {
+      padding: 0.55rem 0.6rem;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    thead th {
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 2px solid var(--border);
+    }
+    tr.highlight-row {
+      background: var(--blue-soft);
+      font-weight: 600;
+    }
+    tr.highlight-row td { color: var(--blue); }
+    .table-note {
+      margin-top: 0.75rem;
+      font-size: 0.79rem;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    /* Privacy & Code */
+    .privacy-banner {
+      display: flex;
+      gap: 1rem;
+      align-items: flex-start;
+      background: var(--emerald-soft);
+      border: 1px solid #a7f3d0;
+      border-radius: var(--radius);
+      padding: 1.2rem 1.35rem;
+      margin-bottom: 1.25rem;
+    }
+    .privacy-banner strong { color: #065f46; }
+    .privacy-banner p { margin: 0; font-size: 0.91rem; color: #064e3b; }
+
+    .code-wrap {
+      position: relative;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: var(--radius);
+      padding: 1.15rem 1.35rem;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.83rem;
+      line-height: 1.6;
+      box-shadow: var(--shadow-sm);
+    }
+    .code-wrap pre { margin: 0; }
+    .copy-btn {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 7px;
+      padding: 0.3rem 0.65rem;
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.2); }
+
+    /* Ecosystem */
+    .eco-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1rem;
+      margin-top: 1.2rem;
+    }
+    .eco-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .eco-card:hover {
+      border-color: #93c5fd;
+      box-shadow: var(--shadow-md);
+    }
+    .eco-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .eco-title {
+      font-weight: 700;
+      font-size: 1.0rem;
+      color: var(--ink);
+    }
+    .eco-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border);
+    }
+    .eco-desc {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--ink-secondary);
+    }
+    .eco-link {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--blue);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 2rem 1.5rem;
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+    footer p { margin: 0.25rem 0; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .pillars-grid, .tables-grid, .two-col, .eco-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 520px) {
+      .metrics-grid { grid-template-columns: 1fr; }
+      .hero { padding: 2.5rem 1rem 2.25rem; }
+      main { padding: 2rem 1rem 3rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Learning 3D Facial Morphology</span>
+      </a>
+      <nav class="nav-links" aria-label="Section navigation">
+        <a href="#overview">Overview</a>
+        <a href="#method">Framework</a>
+        <a href="#explanations">Explanations</a>
+        <a href="#synthetic">Synthetic Faces</a>
+        <a href="#results">Results</a>
+        <a href="#release">Code &amp; Privacy</a>
+        <a href="#ecosystem">Ecosystem</a>
+        <a href="#citation">Cite</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="badges">
+        <span class="badge badge-blue">ShapeMI Workshop @ MICCAI 2026</span>
+        <span class="badge badge-neutral">PHuSe Lab · University of Milan</span>
+        <span class="badge badge-neutral">Open-Source MIT Release</span>
+      </div>
+
+      <p class="eyebrow">Learning 3D Facial Morphology</p>
+      <h1>Learning the Marfan Face: A Conditional Mesh VAE for Explainable Screening and Synthetic Generation</h1>
+      <p class="hero-subtitle">
+        An explainable generative AI framework on registered 3D facial meshes that unifies rare-disease phenotyping,
+        millimetre-scale anatomical counterfactuals, and privacy-conscious synthetic 3D face generation.
+      </p>
+
+      <div class="authors">
+        <span><a href="https://orcid.org/0009-0005-4077-5155" target="_blank" rel="noopener">Giuseppe Maurizio Facchi</a><sup>1</sup></span>
+        <span><a href="https://orcid.org/0000-0002-8534-4413" target="_blank" rel="noopener">Raffaella Lanzarotti</a><sup>1</sup></span>
+        <span><a href="https://orcid.org/0000-0001-9274-4047" target="_blank" rel="noopener">Giuliano Grossi</a><sup>1</sup></span>
+        <span><a href="https://orcid.org/0000-0002-8325-6057" target="_blank" rel="noopener">Alessandro Pini</a><sup>2</sup></span>
+        <span><a href="https://orcid.org/0000-0002-3060-4097" target="_blank" rel="noopener">Claudia Dolci</a><sup>3</sup></span>
+      </div>
+
+      <div class="affiliations">
+        <span><sup>1</sup>PHuSe Lab, Department of Computer Science, University of Milan, Italy</span>
+        <span><sup>2</sup>Cardiovascular Genetic Center, IRCCS Policlinico San Donato, Italy</span>
+        <span><sup>3</sup>LAFAS, Department of Biomedical Sciences for Health, University of Milan, Italy</span>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn btn-blue" href="https://openreview.net/forum?id=GYOxXA0RzK" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Paper (OpenReview)
+        </a>
+        <a class="btn btn-primary" href="https://github.com/gfacchi-dev/MICCAI-MFS-MeshVAE" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          Code &amp; Pretrained Model
+        </a>
+        <a class="btn btn-secondary" href="#release">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          Quick Start
+        </a>
+        <a class="btn btn-secondary" href="#citation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 11H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6a4 4 0 0 1-4 4"/><path d="M20 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6a4 4 0 0 1-4 4"/></svg>
+          BibTeX
+        </a>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-value">1,548</div>
+          <div class="metric-label">Registered 3D Facial Meshes</div>
+          <div class="metric-sub">1,423 controls · 125 MFS · 7,160 vertices</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value accent-blue">0.995 / 0.956</div>
+          <div class="metric-label">ROC-AUC / PR-AUC</div>
+          <div class="metric-sub">5-fold subject-wise CV (cVAE-REP + LR)</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value">98%</div>
+          <div class="metric-label">Synthetic Transfer Fidelity</div>
+          <div class="metric-sub">Classifier trained on synthetic faces (E4)</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value accent-emerald">Privacy-by-Design</div>
+          <div class="metric-label">Non-Invertible Public Release</div>
+          <div class="metric-sub">64D encoder only · decoder withheld</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="overview">
+      <div class="section-head">
+        <div class="section-kicker">Project Overview</div>
+        <h2>Why Learn 3D Facial Morphology?</h2>
+        <p class="section-lead">
+          In rare genetic disorders such as <strong>Marfan syndrome (MFS)</strong>, early recognition is crucial to prevent
+          life-threatening cardiovascular complications, yet facial signs are subtle, age-dependent, and distributed across the
+          entire 3D surface. Our research develops geometric deep-learning models that turn 3D facial shape into quantitative,
+          interpretable clinical evidence.
+        </p>
+      </div>
+
+      <div class="pillars-grid">
+        <div class="card">
+          <div class="pillar-icon icon-blue">01</div>
+          <h3>Conditioned 3D Representation</h3>
+          <p>
+            A spiral-convolutional mesh VAE maps 7,160-vertex registered faces into a compact 64-dimensional latent space
+            explicitly conditioned on age and sex, outperforming linear statistical shape models (PCA) of equal dimensionality.
+          </p>
+        </div>
+        <div class="card">
+          <div class="pillar-icon icon-coral">02</div>
+          <h3>Anatomical Counterfactuals</h3>
+          <p>
+            Rather than returning an opaque score, projecting each subject's latent embedding onto the linear decision boundary
+            and decoding at fixed age and sex visualizes directly on the 3D face which regions drive the prediction.
+          </p>
+        </div>
+        <div class="card">
+          <div class="pillar-icon icon-emerald">03</div>
+          <h3>Synthetic 3D Faces &amp; Privacy</h3>
+          <p>
+            Conditioning the same architecture on diagnosis generates synthetic 3D facial meshes whose anatomical fidelity is
+            quantitatively validated via <em>train-on-synthetic, test-on-real</em> transfer — opening a path to rare-disease
+            collaboration without sharing identifiable patient scans.
+          </p>
+        </div>
+      </div>
+
+      <div class="abstract-box">
+        <h3>Abstract</h3>
+        <p>
+          Marfan syndrome (MFS) is a rare connective-tissue disorder whose diagnosis can be challenging when systemic
+          manifestations are mild. Although craniofacial morphology contributes to the phenotype, facial characteristics are
+          often subtle and spatially distributed. We propose a conditional mesh variational autoencoder (cVAE) framework that
+          unifies three-dimensional facial screening and anatomical explanation. An age- and sex-conditioned representation
+          model learns latent embeddings of registered facial meshes for disease screening through a linear classifier and
+          decoder-based counterfactual explanations for result interpretability. A second instance of the same architecture,
+          additionally conditioned on disease status, generates synthetic facial meshes. These synthetic data are evaluated
+          as an alternative training source through train-on-synthetic, test-on-real experiments, providing a quantitative
+          assessment of generative fidelity. Experiments on 1548 registered facial meshes (1423 controls and 125 individuals
+          with MFS) demonstrate accurate screening, anatomically meaningful explanations, and high agreement between real- and
+          synthetic-trained models in terms of latent organization, facial phenotype, and decision-boundary counterfactuals.
+          These results show that a single conditional generative framework can simultaneously support explainable disease
+          screening and quantitative validation of synthetic-data fidelity for rare-disease applications.
+        </p>
+      </div>
+    </section>
+
+    <!-- METHOD -->
+    <section id="method">
+      <div class="section-head">
+        <div class="section-kicker">Architecture &amp; Pipeline</div>
+        <h2>One Conditional Mesh VAE Architecture, Two Complementary Roles</h2>
+        <p class="section-lead">
+          All scans are brought into dense anatomical correspondence on a shared 7,160-vertex template via automatic
+          landmarking (<a href="https://github.com/gfacchi-dev/mvmp" target="_blank" rel="noopener">MVMP</a>) and non-rigid
+          registration (<a href="https://github.com/gfacchi-dev/AutoFaceMonker" target="_blank" rel="noopener">AutoFaceMonker</a> / MeshMonk),
+          followed by Generalized Procrustes Analysis. Two instances of the same 4-level spiral-convolutional mesh VAE then operate
+          on this shared surface frame: <strong>cVAE-REP</strong> (conditioned on age and sex) for representation learning,
+          linear classification, and counterfactual explanation, and <strong>cVAE-GEN</strong> (additionally conditioned on
+          diagnosis) for synthetic mesh generation.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="assets/cVAE_pipeline.png" alt="Unified conditional mesh VAE framework showing cVAE-GEN and cVAE-REP" data-zoomable />
+        <div class="figure-caption">
+          <strong>Figure 1 — Unified conditional mesh VAE framework.</strong>
+          Top: <em>cVAE-GEN</em> conditioned on standardized age, sex, and diagnosis synthesizes 3D facial meshes on the shared
+          template. Bottom: <em>cVAE-REP</em> conditioned on age and sex maps real or synthetic meshes into a 64-D latent space
+          for linear logistic-regression scoring and decoder-based counterfactual explanation at fixed demographic covariates.
+          <span class="zoom-hint">Click image to expand</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- COUNTERFACTUAL EXPLANATIONS -->
+    <section id="explanations">
+      <div class="section-head">
+        <div class="section-kicker">Explainable 3D Phenotyping</div>
+        <h2>Decision-Boundary Counterfactuals Directly on the 3D Face</h2>
+        <p class="section-lead">
+          Because the classifier is linear in the 64-D latent space, the minimal latent perturbation required to flip a subject's
+          classification is obtained in closed form by orthogonal projection onto the decision hyperplane
+          <code style="font-family:'JetBrains Mono',monospace;font-size:0.88em;">f(z) = 0</code>. Decoding both the original
+          and projected codes while holding age and sex fixed renders the exact signed normal surface change (in mm) driving each
+          decision.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="assets/counterfactual_confusion_decision.png" alt="Mean decision-boundary counterfactual displacement maps across confusion matrix cells" data-zoomable />
+        <div class="figure-caption">
+          <strong>Figure 2 — Mean decision-boundary counterfactual fields across confusion-matrix cells</strong> (95%-recall
+          operating point, displayed as subject minus counterfactual in mm; red = outward, blue = inward). True positives highlight
+          known craniofacial features of Marfan syndrome — relative nasal-dorsum protrusion, elongated and mildly narrow face, and
+          periorbital retrusion — while true negatives exhibit the opposite pattern and misclassified borderline cases show attenuated
+          deformations.
+          <span class="zoom-hint">Click image to expand</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SYNTHETIC DATA -->
+    <section id="synthetic">
+      <div class="section-head">
+        <div class="section-kicker">Generative Fidelity &amp; Rare-Disease Sharing</div>
+        <h2>Real vs. Synthetic 3D Faces: Anatomy &amp; Latent Alignment</h2>
+        <p class="section-lead">
+          Rare-disease cohorts are small and 3D faces are biometric data that cannot be freely redistributed. Evaluating
+          <em>cVAE-GEN</em> via Train-on-Synthetic, Test-on-Real (TSTR) experiments measures whether synthetic 3D meshes preserve
+          both discriminative utility and fine-grained facial morphology on held-out real subjects.
+        </p>
+      </div>
+
+      <div class="two-col">
+        <div class="figure-card">
+          <img src="assets/synth_group_difference.png" alt="Real versus synthetic cohort phenotype maps on the 3D facial surface" data-zoomable />
+          <div class="figure-caption">
+            <strong>Figure 3 — Real vs. synthetic cohort phenotype.</strong>
+            Signed normal displacement (mm) between Marfan and control mean surfaces computed from real faces (top) and
+            cVAE-GEN synthetic faces (bottom) on a common colour scale.
+            <span class="zoom-hint">Click image to expand</span>
+          </div>
+        </div>
+        <div class="figure-card">
+          <img src="assets/synth_latent_space.png" alt="Real and synthetic latent space embeddings and discriminant score densities" data-zoomable />
+          <div class="figure-caption">
+            <strong>Figure 4 — Latent-space alignment.</strong>
+            Real (dots) and synthetic (crosses) faces embedded in real-trained cVAE-REP along the discriminant axis and leading
+            orthogonal mode (left) with score densities (right). Synthetic classes align closely with real regions while showing
+            narrower within-class variance (trace ratio &approx; 0.6).
+            <span class="zoom-hint">Click image to expand</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUANTITATIVE RESULTS -->
+    <section id="results">
+      <div class="section-head">
+        <div class="section-kicker">Quantitative Evaluation</div>
+        <h2>5-Fold Subject-Wise Cross-Validation Results</h2>
+        <p class="section-lead">
+          All experiments use strict subject-wise 5-fold cross-validation on 1,548 registered meshes (1,423 controls, 125 MFS),
+          with PCA statistical shape augmentation and classifiers fitted strictly inside each training fold.
+        </p>
+      </div>
+
+      <div class="tables-grid">
+        <div class="table-card">
+          <h3>Shape Representations (Logistic Regression, E1)</h3>
+          <p class="table-sub">5-fold mean &plusmn; SD on held-out real subjects (64-D embeddings)</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Representation</th>
+                <th>Sens.</th>
+                <th>Spec.</th>
+                <th>ROC-AUC</th>
+                <th>PR-AUC</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>PCA (64-D)</td>
+                <td>0.896 &plusmn; .046</td>
+                <td>0.965 &plusmn; .015</td>
+                <td>0.982 &plusmn; .007</td>
+                <td>0.876 &plusmn; .016</td>
+              </tr>
+              <tr>
+                <td>VAE (uncond.)</td>
+                <td>0.896 &plusmn; .061</td>
+                <td>0.990 &plusmn; .004</td>
+                <td>0.995 &plusmn; .003</td>
+                <td>0.951 &plusmn; .020</td>
+              </tr>
+              <tr>
+                <td>cVAE (age)</td>
+                <td>0.880 &plusmn; .057</td>
+                <td>0.990 &plusmn; .005</td>
+                <td>0.996 &plusmn; .003</td>
+                <td>0.955 &plusmn; .036</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>cVAE (age + sex)</td>
+                <td>0.912 &plusmn; .052</td>
+                <td>0.993 &plusmn; .002</td>
+                <td>0.995 &plusmn; .005</td>
+                <td>0.956 &plusmn; .026</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="table-note">
+            Lowering the logistic threshold to 0.28 reaches 95% pooled out-of-fold recall (6 false negatives, 18 false positives
+            out of 1,548 subjects). Note: cohort results represent retrospective case&ndash;control benchmarks rather than
+            population-prevalence screening estimates.
+          </p>
+        </div>
+
+        <div class="table-card">
+          <h3>Train-on-Synthetic, Test-on-Real (TSTR)</h3>
+          <p class="table-sub">5-fold mean &plusmn; SD with logistic regression on held-out real folds</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Experiment</th>
+                <th>ROC-AUC</th>
+                <th>PR-AUC</th>
+                <th>Rel. PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>E2: Real only (no aug.)</td>
+                <td>0.986 &plusmn; .007</td>
+                <td>0.908 &plusmn; .033</td>
+                <td>95%</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>E1: Augmented real (ref.)</td>
+                <td>0.995 &plusmn; .005</td>
+                <td>0.956 &plusmn; .026</td>
+                <td>100%</td>
+              </tr>
+              <tr>
+                <td>E3: Augmented real + Syn.</td>
+                <td>0.994 &plusmn; .005</td>
+                <td>0.953 &plusmn; .027</td>
+                <td>100%</td>
+              </tr>
+              <tr>
+                <td>E4: Syn. classifier (real rep.)</td>
+                <td>0.992 &plusmn; .005</td>
+                <td>0.938 &plusmn; .018</td>
+                <td>98%</td>
+              </tr>
+              <tr>
+                <td>E5: Full pipeline on Syn.</td>
+                <td>0.976 &plusmn; .012</td>
+                <td>0.844 &plusmn; .072</td>
+                <td>88%</td>
+              </tr>
+              <tr>
+                <td>E6: Syn. train &amp; Syn. test</td>
+                <td>1.000 &plusmn; .000</td>
+                <td>1.000 &plusmn; .000</td>
+                <td>&mdash;</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="table-note">
+            Retraining the classifier on synthetic embeddings alone (E4) retains 98% of reference PR-AUC; retraining both
+            representation and classifier from scratch on synthetic surfaces (E5) retains 88% PR-AUC (0.976 ROC-AUC).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RELEASE & QUICK START -->
+    <section id="release">
+      <div class="section-head">
+        <div class="section-kicker">Open-Source Release</div>
+        <h2>Privacy-by-Design Model &amp; Quick Start</h2>
+        <p class="section-lead">
+          The public repository ships the trained spiral-convolutional encoder and linear classifier for fast CPU inference
+          (no GPU or <code style="font-family:'JetBrains Mono',monospace;">torch_scatter</code> required), together with two
+          class-average example meshes.
+        </p>
+      </div>
+
+      <div class="privacy-banner">
+        <div>
+          <p>
+            <strong>Privacy by design:</strong> The public bundle scores registered 3D facial meshes but
+            <strong>cannot reconstruct or generate faces</strong>. Generative decoder weights, upsampling operators, and
+            individual patient scans are withheld by design; bundled demo meshes are class averages only.
+          </p>
+        </div>
+      </div>
+
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" data-copy-target="quickstart-code">Copy</button>
+        <pre id="quickstart-code"># 1. Clone and install pinned dependencies with uv (CPU-ready)
+git clone https://github.com/gfacchi-dev/MICCAI-MFS-MeshVAE.git
+cd MICCAI-MFS-MeshVAE
+uv sync
+
+# 2. Score the bundled class-average example meshes (or your own 7,160-vertex registered mesh)
+uv run python demo/demo.py
+uv run python demo/demo.py --mesh face.obj --age 22 --sex M
+
+# 3. Python API
+python -c '
+import numpy as np, trimesh
+from marfan_face import MarfanScreener
+verts = np.asarray(trimesh.load("demo/example_marfan.obj", process=False).vertices)
+print(MarfanScreener().screen(verts, age_years=22, sex="M"))
+'</pre>
+      </div>
+    </section>
+
+    <!-- BROADER ECOSYSTEM -->
+    <section id="ecosystem">
+      <div class="section-head">
+        <div class="section-kicker">Broader Research Programme · PHuSe Lab</div>
+        <h2>The "Learning 3D Facial Morphology" Ecosystem</h2>
+        <p class="section-lead">
+          This study is part of a broader PhD research pipeline at the University of Milan connecting accessible 3D facial
+          acquisition, automatic landmarking, dense template correspondence, and explainable geometric &amp; generative AI.
+        </p>
+      </div>
+
+      <div class="eco-grid">
+        <div class="eco-card">
+          <div>
+            <div class="eco-top">
+              <span class="eco-title">MVMP</span>
+              <span class="eco-tag">PyPI · MIT</span>
+            </div>
+            <p class="eco-desc">
+              Multi-view automatic detection of 478 MediaPipe anatomical landmarks on arbitrary textured 3D facial meshes,
+              running unattended on CPU.
+            </p>
+          </div>
+          <a class="eco-link" href="https://github.com/gfacchi-dev/mvmp" target="_blank" rel="noopener">github.com/gfacchi-dev/mvmp &rarr;</a>
+        </div>
+
+        <div class="eco-card">
+          <div>
+            <div class="eco-top">
+              <span class="eco-title">AutoFaceMonker</span>
+              <span class="eco-tag">Registration · MIT</span>
+            </div>
+            <p class="eco-desc">
+              Automatic landmark-guided non-rigid MeshMonk registration pipeline mapping raw 3D facial scans onto the shared
+              7,160-vertex anatomical template.
+            </p>
+          </div>
+          <a class="eco-link" href="https://github.com/gfacchi-dev/AutoFaceMonker" target="_blank" rel="noopener">github.com/gfacchi-dev/AutoFaceMonker &rarr;</a>
+        </div>
+
+        <div class="eco-card">
+          <div>
+            <div class="eco-top">
+              <span class="eco-title">2S-SGCN</span>
+              <span class="eco-tag">CVIU 2025 · MIT</span>
+            </div>
+            <p class="eco-desc">
+              Two-stage spiral graph convolutional network for direct 3D facial landmark localization with coarse-to-fine
+              geometric context and MSE-over-mesh decoding.
+            </p>
+          </div>
+          <a class="eco-link" href="https://github.com/gfacchi-dev/CVIU-2S-SGCN" target="_blank" rel="noopener">github.com/gfacchi-dev/CVIU-2S-SGCN &rarr;</a>
+        </div>
+
+        <div class="eco-card">
+          <div>
+            <div class="eco-top">
+              <span class="eco-title">GNN-MI (Sparse Clinical Graph)</span>
+              <span class="eco-tag">IEEE JBHI 2026</span>
+            </div>
+            <p class="eco-desc">
+              Companion sparse geometric approach combining 3D anatomical landmarks, local surface curvature descriptors, and
+              statistically pruned geodesic graphs for Marfan facial analysis.
+            </p>
+          </div>
+          <a class="eco-link" href="https://github.com/gfacchi-dev" target="_blank" rel="noopener">All repositories on GitHub &rarr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CITATION -->
+    <section id="citation">
+      <div class="section-head">
+        <div class="section-kicker">Citation &amp; Contact</div>
+        <h2>Cite This Work</h2>
+      </div>
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" data-copy-target="bibtex-code">Copy BibTeX</button>
+        <pre id="bibtex-code">@inproceedings{facchi2026meshvae,
+  title     = {Learning the {Marfan} Face: A Conditional Mesh {VAE} for Explainable Screening and Synthetic Generation},
+  author    = {Facchi, Giuseppe Maurizio and Lanzarotti, Raffaella and Grossi, Giuliano and Pini, Alessandro and Dolci, Claudia},
+  booktitle = {Workshop on Shape in Medical Imaging (ShapeMI) at MICCAI 2026},
+  year      = {2026},
+  url       = {https://openreview.net/forum?id=GYOxXA0RzK}
+}</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      <strong>Learning 3D Facial Morphology</strong> &middot;
+      PHuSe Lab, Department of Computer Science, University of Milan &middot;
+      LAFAS &middot; IRCCS Policlinico San Donato
+    </p>
+    <p>
+      Contact: <a href="mailto:giuseppe.facchi@unimi.it">giuseppe.facchi@unimi.it</a> &middot;
+      Code released under the <a href="https://github.com/gfacchi-dev/MICCAI-MFS-MeshVAE/blob/master/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </p>
+  </footer>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Expanded figure view">
+    <img id="lightbox-img" src="" alt="" />
+  </div>
+
+  <script>
+    // Copy buttons
+    document.querySelectorAll('[data-copy-target]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const el = document.getElementById(btn.dataset.copyTarget);
+        if (!el) return;
+        try {
+          await navigator.clipboard.writeText(el.textContent.trim());
+          const prev = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = prev; }, 1600);
+        } catch (err) {
+          btn.textContent = 'Select manually';
+        }
+      });
+    });
+
+    // Image lightbox
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightbox-img');
+    document.querySelectorAll('img[data-zoomable]').forEach(img => {
+      img.addEventListener('click', () => {
+        lbImg.src = img.src;
+        lbImg.alt = img.alt;
+        lb.classList.add('open');
+      });
+    });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') lb.classList.remove('open');
+    });
+  </script>
+</body>
+</html>
